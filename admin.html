@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CTF City  Pi Script Manager</title>
+<style>
+  :root {
+    --bg:      #0f0f0f;
+    --surface: #161616;
+    --surface2:#1c1c1c;
+    --border:  #242424;
+    --text:    #d0d0d0;
+    --muted:   #555;
+    --accent:  #3b82f6;
+    --accent2: #1d4ed8;
+    --green:   #22c55e;
+    --red:     #ef4444;
+    --amber:   #f59e0b;
+    --purple:  #a855f7;
+    --radius:  4px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    font-size: 14px; min-height: 100vh;
+  }
+
+  /*  TOP BAR  */
+  #topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 1.5rem; height: 52px;
+    background: var(--surface); border-bottom: 1px solid var(--border);
+    position: sticky; top: 0; z-index: 50;
+  }
+
+  #topbar h1 { font-size: 1rem; font-weight: 600; }
+
+  .status-row { display: flex; align-items: center; gap: .6rem; font-size: .8rem; }
+
+  .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--muted); transition: all .3s; flex-shrink: 0;
+  }
+  .dot.ok  { background: var(--green); box-shadow: 0 0 5px var(--green); }
+  .dot.err { background: var(--red);   box-shadow: 0 0 5px var(--red); }
+  .dot.pulse { animation: pulse 2s infinite; }
+
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+  /*  LAYOUT  */
+  .container { max-width: 1300px; margin: 0 auto; padding: 1.5rem; }
+
+  .cols { display: grid; grid-template-columns: 300px 1fr; gap: 1.5rem; align-items: start; }
+  @media (max-width: 900px) { .cols { grid-template-columns: 1fr; } }
+
+  /*  SECTION HEADER  */
+  .sh {
+    font-size: .7rem; font-weight: 600; letter-spacing: .1em;
+    color: var(--muted); text-transform: uppercase;
+    margin: 2rem 0 .75rem;
+    padding-bottom: .5rem; border-bottom: 1px solid var(--border);
+  }
+  .sh:first-of-type { margin-top: 0; }
+
+  /*  CARD  */
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 1.25rem; margin-bottom: .75rem;
+  }
+
+  /*  FORM  */
+  .fg { margin-bottom: .85rem; }
+  .fg label {
+    display: block; font-size: .75rem; color: var(--muted);
+    margin-bottom: .35rem; font-weight: 500;
+  }
+  .fg input, .fg select {
+    width: 100%; background: var(--bg); border: 1px solid var(--border);
+    color: var(--text); font-size: .85rem; padding: .45rem .65rem;
+    border-radius: var(--radius); outline: none; transition: border-color .15s;
+    font-family: inherit;
+  }
+  .fg input:focus, .fg select:focus { border-color: var(--accent); }
+  .fg select option { background: var(--surface); }
+
+  /*  TOGGLE  */
+  .toggle-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: .5rem 0; border-bottom: 1px solid #1a1a1a;
+  }
+  .toggle-row:last-child { border-bottom: none; padding-bottom: 0; }
+  .toggle-label { font-size: .82rem; color: var(--text); }
+  .toggle-sub   { font-size: .72rem; color: var(--muted); }
+
+  .toggle {
+    position: relative; width: 36px; height: 20px; flex-shrink: 0;
+  }
+  .toggle input { opacity: 0; width: 0; height: 0; }
+  .toggle-track {
+    position: absolute; inset: 0; background: #2a2a2a;
+    border-radius: 20px; cursor: pointer; transition: background .2s;
+  }
+  .toggle-track::before {
+    content: ''; position: absolute;
+    width: 14px; height: 14px; border-radius: 50%;
+    background: #666; left: 3px; top: 3px; transition: all .2s;
+  }
+  .toggle input:checked + .toggle-track { background: var(--accent); }
+  .toggle input:checked + .toggle-track::before {
+    transform: translateX(16px); background: #fff;
+  }
+
+  /*  CODE EDITOR  */
+  .editor-wrap { margin-bottom: .85rem; }
+  .editor-top {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: .35rem;
+  }
+  .editor-label { font-size: .75rem; color: var(--muted); font-weight: 500; }
+  .editor-note  {
+    font-size: .68rem; color: var(--amber);
+    background: rgba(245,158,11,.08); border: 1px solid rgba(245,158,11,.2);
+    padding: .12rem .5rem; border-radius: var(--radius);
+  }
+
+  .templates { display: flex; gap: .35rem; flex-wrap: wrap; margin-bottom: .4rem; }
+  .tpl {
+    background: var(--surface2); border: 1px solid var(--border);
+    color: var(--muted); font-family: monospace; font-size: .68rem;
+    padding: .18rem .55rem; border-radius: var(--radius); cursor: pointer;
+    transition: all .15s;
+  }
+  .tpl:hover { border-color: var(--accent); color: var(--accent); }
+
+  .script-editor {
+    width: 100%; background: #0a0a0a; border: 1px solid var(--border);
+    color: #e2e8f0; font-family: 'Consolas','Courier New',monospace;
+    font-size: .78rem; line-height: 1.6; padding: .75rem;
+    border-radius: var(--radius); outline: none; resize: vertical;
+    min-height: 200px; transition: border-color .15s; tab-size: 4;
+  }
+  .script-editor:focus { border-color: var(--accent); }
+  .script-editor::placeholder { color: #2a2a2a; }
+
+  /*  BUTTONS  */
+  .btn {
+    display: inline-flex; align-items: center; gap: .3rem;
+    background: var(--accent); color: #fff; border: none;
+    border-radius: var(--radius); font-size: .82rem; font-weight: 500;
+    padding: .45rem 1rem; cursor: pointer; transition: background .15s;
+    font-family: inherit;
+  }
+  .btn:hover   { background: var(--accent2); }
+  .btn.outline { background: transparent; color: var(--text); border: 1px solid var(--border); }
+  .btn.outline:hover { border-color: var(--accent); color: var(--accent); }
+  .btn.green  { background: #15803d; } .btn.green:hover  { background: #166534; }
+  .btn.red    { background: #991b1b; } .btn.red:hover    { background: #7f1d1d; }
+  .btn.amber  { background: #92400e; } .btn.amber:hover  { background: #78350f; }
+  .btn.purple { background: #7e22ce; } .btn.purple:hover { background: #6b21a8; }
+  .btn.sm { padding: .28rem .65rem; font-size: .76rem; }
+  .btn-row { display: flex; gap: .4rem; flex-wrap: wrap; align-items: center; }
+
+  /*  CHALLENGE LIST  */
+  #chal-list { display: flex; flex-direction: column; gap: .5rem; }
+
+  .chal-row {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); overflow: hidden;
+  }
+  .chal-row.mapped   { border-left: 3px solid var(--accent); }
+  .chal-row.unmapped { border-left: 3px solid #222; }
+
+  .chal-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: .75rem 1rem; cursor: pointer; transition: background .15s;
+  }
+  .chal-header:hover { background: rgba(255,255,255,.02); }
+
+  .chal-info { flex: 1; }
+  .chal-name { font-weight: 600; font-size: .9rem; }
+  .chal-meta { font-size: .72rem; color: var(--muted); margin-top: .15rem; display: flex; gap: .6rem; }
+
+  .chal-body {
+    border-top: 1px solid var(--border); padding: 1rem;
+    display: none;
+  }
+  .chal-body.open { display: block; }
+
+  .chal-actions {
+    display: flex; gap: .4rem; flex-wrap: wrap;
+    margin-top: .85rem; padding-top: .85rem;
+    border-top: 1px solid #1a1a1a;
+  }
+
+  /*  PI STATUS  */
+  #pi-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    gap: .5rem;
+  }
+
+  .pi-card {
+    background: var(--bg); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: .75rem; position: relative;
+  }
+  .pi-card.online  { border-left: 3px solid var(--green); }
+  .pi-card.offline { border-left: 3px solid #222; }
+  .pi-card .pi-dot {
+    position: absolute; top: .65rem; right: .65rem;
+    width: 7px; height: 7px; border-radius: 50%; background: #333;
+  }
+  .pi-card.online .pi-dot {
+    background: var(--green); box-shadow: 0 0 4px var(--green);
+    animation: pulse 2s infinite;
+  }
+  .pi-card .pi-id   { font-weight: 600; font-size: .85rem; }
+  .pi-card .pi-ip   { font-family: monospace; font-size: .7rem; color: var(--muted); margin-top: .15rem; }
+  .pi-card .pi-time { font-size: .68rem; color: #333; margin-top: .25rem; }
+
+  /*  BADGES  */
+  .badge {
+    display: inline-block; padding: .15rem .55rem;
+    border-radius: 20px; font-size: .7rem; font-weight: 500;
+  }
+  .badge.green  { background: rgba(34,197,94,.12);  color: #4ade80; }
+  .badge.muted  { background: rgba(255,255,255,.05); color: var(--muted); }
+  .badge.blue   { background: rgba(59,130,246,.12);  color: #60a5fa; }
+  .badge.purple { background: rgba(168,85,247,.12);  color: #c084fc; }
+  .badge.amber  { background: rgba(245,158,11,.12);  color: #fbbf24; }
+
+  /* LOG */
+  #log {
+    background: #0a0a0a; border: 1px solid var(--border);
+    border-radius: var(--radius); padding: .65rem 1rem;
+    font-family: monospace; font-size: .74rem; color: var(--muted);
+    height: 150px; overflow-y: auto; line-height: 1.9;
+    scrollbar-width: thin; scrollbar-color: var(--border) transparent;
+  }
+  .log-ok   { color: #4ade80; }
+  .log-err  { color: #f87171; }
+  .log-warn { color: #fbbf24; }
+  .log-info { color: #444; }
+
+  .empty { color: var(--muted); font-style: italic; font-size: .82rem; padding: .4rem 0; }
+
+  /*  CHEVRON  */
+  .chev { transition: transform .2s; display: inline-block; margin-right: .4rem; color: var(--muted); }
+  .chev.open { transform: rotate(90deg); }
+
+  /* SEARCH */
+  #search {
+    width: 100%; background: var(--bg); border: 1px solid var(--border);
+    color: var(--text); font-size: .85rem; padding: .45rem .75rem;
+    border-radius: var(--radius); outline: none; margin-bottom: .75rem;
+    font-family: inherit;
+  }
+  #search:focus { border-color: var(--accent); }
+</style>
+</head>
+<body>
+
+<div id="topbar">
+  <h1>CTF City - Pi Script Manager</h1>
+  <div class="status-row">
+    <div class="dot" id="api-dot"></div>
+    <span id="api-text" style="color:var(--muted)">Loading...</span>
+  </div>
+</div>
+
+<div class="container">
+  <div class="cols">
+
+    <!-- LEFT  Config + Pis + Log -->
+    <div>
+
+      <!-- CONFIG -->
+      <div class="sh">Settings</div>
+      <div class="card">
+        <div class="fg">
+          <label>Pi API Port (all Pis use the same port)</label>
+          <input id="cfg-port" type="number" value="5001" />
+        </div>
+        <button class="btn sm" onclick="saveConfig()">Save Settings</button>
+      </div>
+
+      <!-- CONNECTED PIs -->
+      <div class="sh">Connected Pis</div>
+      <div id="pi-grid"><div class="empty">No Pis connected yet.</div></div>
+
+      <!-- LOG -->
+      <div class="sh" style="margin-top:1.5rem">Activity Log</div>
+      <div id="log"><span class="log-info">// Waiting...</span></div>
+      <div style="margin-top:.4rem">
+        <button class="btn outline sm" onclick="document.getElementById('log').innerHTML=''">Clear</button>
+      </div>
+
+    </div>
+
+    <!-- RIGHT  Challenges -->
+    <div>
+      <div class="sh">
+        Challenges
+        <span id="chal-count" style="color:#333;font-size:.7rem;margin-left:.5rem"></span>
+      </div>
+
+      <input id="search" type="text" placeholder="Search challenges..."
+        oninput="filterChallenges(this.value)" />
+
+      <div id="chal-list"><div class="empty">Loading challenges...</div></div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+//  TEMPLATES 
+const TEMPLATES = {
+  led: `GPIO.setmode(GPIO.BOARD)
+GPIO.setup(11, GPIO.OUT)
+
+for i in range(5):
+    GPIO.output(11, GPIO.HIGH)
+    time.sleep(0.3)
+    GPIO.output(11, GPIO.LOW)
+    time.sleep(0.3)
+
+GPIO.cleanup()`,
+
+  buzzer: `GPIO.setmode(GPIO.BOARD)
+GPIO.setup(11, GPIO.OUT)
+
+p = GPIO.PWM(11, 1000)
+p.start(50)
+time.sleep(1)
+p.stop()
+
+GPIO.cleanup()`,
+
+  relay: `GPIO.setmode(GPIO.BOARD)
+GPIO.setup(11, GPIO.OUT)
+
+GPIO.output(11, GPIO.HIGH)
+time.sleep(2)
+GPIO.output(11, GPIO.LOW)
+
+GPIO.cleanup()`,
+
+  motor: `GPIO.setmode(GPIO.BOARD)
+GPIO.setup(11, GPIO.OUT)
+GPIO.setup(13, GPIO.OUT)
+
+GPIO.output(11, GPIO.HIGH)
+GPIO.output(13, GPIO.LOW)
+time.sleep(2)
+GPIO.output(11, GPIO.LOW)
+GPIO.output(13, GPIO.LOW)
+
+GPIO.cleanup()`,
+
+  pattern: `GPIO.setmode(GPIO.BOARD)
+PINS = [11, 13, 15]
+for pin in PINS:
+    GPIO.setup(pin, GPIO.OUT)
+    GPIO.output(pin, GPIO.LOW)
+
+for _ in range(3):
+    for pin in PINS:
+        GPIO.output(pin, GPIO.HIGH)
+        time.sleep(0.15)
+        GPIO.output(pin, GPIO.LOW)
+
+GPIO.cleanup()`
+};
+
+// DRAFT PERSISTENCE  save/restore form state across re-renders and page reloads
+function saveEditorState(id) {
+  const script = document.getElementById('script-' + id);
+  const piSel  = document.getElementById('pi-sel-' + id);
+  const en     = document.getElementById('enabled-' + id);
+  const rep    = document.getElementById('replay-' + id);
+  if (script) sessionStorage.setItem('draft-script-' + id, script.value);
+  if (piSel)  sessionStorage.setItem('draft-pi-' + id, piSel.value);
+  if (en)     sessionStorage.setItem('draft-en-' + id, en.checked);
+  if (rep)    sessionStorage.setItem('draft-rep-' + id, rep.checked);
+}
+
+function restoreEditorState(id) {
+  const scriptEl = document.getElementById('script-' + id);
+  const piSelEl  = document.getElementById('pi-sel-' + id);
+  const enEl     = document.getElementById('enabled-' + id);
+  const repEl    = document.getElementById('replay-' + id);
+  const script = sessionStorage.getItem('draft-script-' + id);
+  const piSel  = sessionStorage.getItem('draft-pi-' + id);
+  const en     = sessionStorage.getItem('draft-en-' + id);
+  const rep    = sessionStorage.getItem('draft-rep-' + id);
+  if (script !== null && scriptEl) scriptEl.value = script;
+  if (piSel  !== null && piSelEl)  piSelEl.value = piSel;
+  if (en     !== null && enEl)     enEl.checked = (en === 'true');
+  if (rep    !== null && repEl)    repEl.checked = (rep === 'true');
+}
+
+function clearEditorDrafts(id) {
+  ['script','pi','en','rep'].forEach(k => sessionStorage.removeItem('draft-' + k + '-' + id));
+}
+
+// STATE 
+const API        = '/plugins/ctf_city/api';
+let allChallenges = [];
+let allMappings   = {};
+let allPis        = {};
+const expanded    = new Set();
+
+//  LOG 
+function log(msg, type = 'info') {
+  const box = document.getElementById('log');
+  const d   = document.createElement('div');
+  d.className = 'log-' + type;
+  d.textContent = '[' + new Date().toLocaleTimeString() + ']  ' + msg;
+  box.appendChild(d);
+  box.scrollTop = box.scrollHeight;
+}
+
+// API STATUS 
+async function checkStatus() {
+  const dot  = document.getElementById('api-dot');
+  const text = document.getElementById('api-text');
+  try {
+    const r = await fetch(API + '/live-state', { signal: AbortSignal.timeout(3000) });
+    const d = await r.json();
+    if (d.success) {
+      dot.className = 'dot ok';
+      text.textContent = `Online  ${Object.keys(d.pis).length} Pi(s)  ${d.mappings.length} mapping(s)`;
+      text.style.color = '#4ade80';
+      allPis = d.pis;
+      renderPis(d.pis);  // Only update Pi status cards
+
+      allMappings = {};
+      d.mappings.forEach(m => { allMappings[m.challenge_id] = m; });
+      updateChallengeBadges();
+    }
+  } catch {
+    dot.className = 'dot err';
+    text.textContent = 'Plugin unreachable';
+    text.style.color = '#f87171';
+  }
+}
+
+// LOAD CHALLENGES 
+async function loadChallenges() {
+  try {
+    const r = await fetch(API + '/challenges');
+    const d = await r.json();
+    if (d.success) {
+      allChallenges = d.challenges;
+      document.getElementById('chal-count').textContent =
+        `(${allChallenges.length})`;
+      renderChallenges(allChallenges);
+    }
+  } catch(e) {
+    log('Failed to load challenges: ' + e, 'err');
+  }
+}
+
+
+// LOAD CONFIG 
+async function loadConfig() {
+  try {
+    const r = await fetch(API + '/config');
+    const d = await r.json();
+    if (d.success) document.getElementById('cfg-port').value = d.config.pi_port || 5001;
+  } catch {}
+}
+
+// SAVE CONFIG 
+async function saveConfig() {
+  const pi_port = parseInt(document.getElementById('cfg-port').value) || 5001;
+  try {
+    const r = await fetch(API + '/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' }, 
+      body: JSON.stringify({ pi_port })
+    });
+    const d = await r.json();
+    if (d.success) log('Settings saved', 'ok');
+    else log('Save failed', 'err');
+  } catch(e) { log('Request failed: ' + e, 'err'); }
+}
+
+// RENDER PIs 
+function renderPis(pis) {
+  const grid = document.getElementById('pi-grid');
+  const entries = Object.values(pis);
+  if (!entries.length) {
+    grid.innerHTML = '<div class="empty">No Pis connected. Start pi_client.py on each Pi.</div>';
+    return;
+  }
+  grid.innerHTML = entries.map(pi => `
+    <div class="pi-card ${pi.status === 'online' ? 'online' : 'offline'}">
+      <div class="pi-dot"></div>
+      <div class="pi-id">${pi.pi_id}</div>
+      <div class="pi-ip">${pi.pi_ip}</div>
+      <div class="pi-time">${(pi.last_seen || '').split(' ')[1] || '—'}</div>
+    </div>
+  `).join('');
+}
+
+//  FILTER 
+function filterChallenges(q) {
+  if (!q.trim()) { renderChallenges(allChallenges); return; }
+  const filtered = allChallenges.filter(c =>
+    c.name.toLowerCase().includes(q.toLowerCase()) ||
+    (c.category || '').toLowerCase().includes(q.toLowerCase())
+  );
+  renderChallenges(filtered);
+}
+
+// RENDER CHALLENGES 
+function renderChallenges(challenges) {
+  const list = document.getElementById('chal-list');
+  if (!challenges.length) {
+    list.innerHTML = '<div class="empty">No challenges found.</div>';
+    return;
+  }
+
+  list.innerHTML = challenges.map(c => {
+    const mapping   = allMappings[c.id] || null;
+    const isMapped  = !!(mapping && mapping.has_script);
+    const isOpen    = expanded.has(c.id);
+    const piId      = mapping ? mapping.pi_id : '';
+    const replayable = mapping ? mapping.replayable : true;
+    const enabled    = mapping ? mapping.enabled : true;
+
+    return `
+      <div class="chal-row ${isMapped ? 'mapped' : 'unmapped'}" id="crow-${c.id}">
+        <div class="chal-header" onclick="toggleRow(${c.id})">
+          <div class="chal-info">
+            <div class="chal-name">
+              <span class="chev ${isOpen ? 'open' : ''}" id="chev-${c.id}">›</span>
+              ${esc(c.name)}
+            </div>
+            <div class="chal-meta">
+              <span>${esc(c.category || 'Uncategorised')}</span>
+              <span>${c.value} pts</span>
+              ${isMapped ? `<span class="badge purple">script attached</span>` : ''}
+              ${piId ? `<span class="badge blue">${esc(piId)}</span>` : ''}
+              ${mapping && !enabled ? `<span class="badge muted">disabled</span>` : ''}
+            </div>
+          </div>
+          <span class="badge ${isMapped ? 'green' : 'muted'}">${isMapped ? 'Mapped' : 'Unmapped'}</span>
+        </div>
+
+        <div class="chal-body ${isOpen ? 'open' : ''}" id="cbody-${c.id}">
+          <!-- Pi select -->
+          <div class="fg">
+            <label>Pi ID</label>
+            <select id="pi-sel-${c.id}" onchange="saveEditorState(${c.id})">
+              <option value="">- select Pi -</option>
+              ${Object.keys(allPis).map(pid =>
+                `<option value="${pid}" ${pid === piId ? 'selected' : ''}>${pid}</option>`
+              ).join('')}
+            </select>
+          </div>
+
+          <!-- Toggles -->
+          <div style="margin-bottom:.85rem">
+            <div class="toggle-row">
+              <div>
+                <div class="toggle-label">Enabled</div>
+                <div class="toggle-sub">Script will run on solve</div>
+              </div>
+              <label class="toggle">
+                <input type="checkbox" id="enabled-${c.id}" ${enabled ? 'checked' : ''} onchange="saveEditorState(${c.id})" />
+                <div class="toggle-track"></div>
+              </label>
+            </div>
+            <div class="toggle-row">
+              <div>
+                <div class="toggle-label">Replayable</div>
+                <div class="toggle-sub">Run script on every solve, not just first</div>
+              </div>
+              <label class="toggle">
+                <input type="checkbox" id="replay-${c.id}" ${replayable ? 'checked' : ''} onchange="saveEditorState(${c.id})" />
+                <div class="toggle-track"></div>
+              </label>
+            </div>
+          </div>
+
+          <!-- Script editor -->
+          <div class="editor-wrap">
+            <div class="editor-top">
+              <span class="editor-label">Python Script</span>
+              <span class="editor-note">GPIO + time pre-imported  no other imports allowed</span>
+            </div>
+            <div class="templates">
+              <button class="tpl" onclick="tpl(${c.id},'led')">LED blink</button>
+              <button class="tpl" onclick="tpl(${c.id},'buzzer')">Buzzer</button>
+              <button class="tpl" onclick="tpl(${c.id},'relay')">Relay</button>
+              <button class="tpl" onclick="tpl(${c.id},'motor')">Motor</button>
+              <button class="tpl" onclick="tpl(${c.id},'pattern')">LED pattern</button>
+            </div>
+            <textarea class="script-editor" id="script-${c.id}"
+              oninput="saveEditorState(${c.id})"
+              placeholder="# GPIO and time are pre-imported&#10;# Do not add import statements&#10;&#10;GPIO.setmode(GPIO.BOARD)&#10;...">${esc(mapping ? (mapping.script || '') : '')}</textarea>
+          </div>
+
+          <div class="chal-actions">
+            <button class="btn sm green" onclick="saveMapping(${c.id})">Save</button>
+            <button class="btn sm purple" onclick="testTrigger(${c.id})"> Test</button>
+            ${isMapped ? `<button class="btn sm red" onclick="deleteMapping(${c.id})">Remove Script</button>` : ''}
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  // Restore any in-progress edits from sessionStorage
+  challenges.forEach(c => restoreEditorState(c.id));
+}
+
+// UPDATE CHALLENGE BADGES (without re-rendering forms) 
+function updateChallengeBadges() {
+  allChallenges.forEach(c => {
+    const mapping = allMappings[c.id] || null;
+    const isMapped = !!(mapping && mapping.has_script);
+    const piId = mapping ? mapping.pi_id : '';
+    const enabled = mapping ? mapping.enabled : true;
+    
+    // Update the status badge in the header
+    const row = document.getElementById('crow-' + c.id);
+    if (row) {
+      const statusBadge = row.querySelector('.chal-header .badge');
+      if (statusBadge) {
+        statusBadge.className = `badge ${isMapped ? 'green' : 'muted'}`;
+        statusBadge.textContent = isMapped ? 'Mapped' : 'Unmapped';
+      }
+      
+      // Update the colored border
+      row.className = `chal-row ${isMapped ? 'mapped' : 'unmapped'}`;
+    }
+  });
+}
+
+//  TOGGLE ROW 
+function toggleRow(id) {
+  if (expanded.has(id)) expanded.delete(id);
+  else expanded.add(id);
+
+  const body = document.getElementById('cbody-' + id);
+  const chev = document.getElementById('chev-' + id);
+  if (body) body.classList.toggle('open', expanded.has(id));
+  if (chev) chev.classList.toggle('open', expanded.has(id));
+}
+
+// INSERT TEMPLATE 
+function tpl(id, type) {
+  const el = document.getElementById('script-' + id);
+  if (el) {
+    el.value = TEMPLATES[type] || '';
+    el.focus();
+    saveEditorState(id);
+  }
+}
+
+// SAVE MAPPING 
+async function saveMapping(id) {
+  const pi_id      = document.getElementById('pi-sel-' + id)?.value.trim() || '';
+  const script     = document.getElementById('script-' + id)?.value || '';
+  const enabled    = document.getElementById('enabled-' + id)?.checked ?? true;
+  const replayable = document.getElementById('replay-' + id)?.checked ?? true;
+
+  if (!pi_id) { log('Select a Pi first.', 'err'); return; }
+
+  const params = new URLSearchParams({
+    pi_id: pi_id,
+    script: script,
+    enabled: enabled,
+    replayable: replayable
+  });
+
+  try {
+    const r = await fetch(`${API}/mappings/${id}/save?${params}`, { method: 'GET' });
+    const d = await r.json();
+    if (d.success) {
+      log(`Challenge #${id} mapping saved → ${pi_id}${script ? ' (script attached)' : ''}`, 'ok');
+      clearEditorDrafts(id);
+      checkStatus();
+    } else log('Save failed: ' + (d.error || 'unknown'), 'err');
+  } catch(e) { log('Request failed: ' + e, 'err'); }
+}
+
+// TEST TRIGGER 
+async function testTrigger(id) {
+  try {
+    const r = await fetch(`${API}/test/${id}`, { method: 'GET' });  
+    const d = await r.json();
+    if (d.success) log(`Test trigger fired for challenge #${id}`, 'ok');
+    else log('Test failed: ' + (d.error || 'unknown'), 'err');
+  } catch(e) { log('Test request failed: ' + e, 'err'); }
+}
+
+//  DELETE MAPPING 
+async function deleteMapping(id) {
+  if (!confirm('Remove script from this challenge?')) return;
+  try {
+    const r = await fetch(`${API}/mappings/${id}/delete`, { method: 'GET' });    const d = await r.json();
+    if (d.success) {
+      log(`Mapping #${id} removed`, 'ok');
+      clearEditorDrafts(id);
+      checkStatus();
+    }
+    else log('Delete failed: ' + (d.error || 'unknown'), 'err');
+  } catch(e) { log('Request failed: ' + e, 'err'); }
+}
+
+function esc(s) {
+  return String(s || '')
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// INIT 
+
+(async () => {
+  await loadConfig();
+  await checkStatus();      
+  await loadChallenges();  
+  setInterval(checkStatus, 5000);
+})();
+</script>
+</body>
